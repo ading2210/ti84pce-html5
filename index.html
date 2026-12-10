@@ -71,6 +71,54 @@
         return URL.createObjectURL(blob);
       }
 
+      function fnv1a_64(ascii) {
+        let hash = 0xcbf29ce484222325n;
+        for (let i = 0; i < ascii.length; i++) {
+          hash = BigInt.asUintN(64, (hash ^ BigInt(ascii.charCodeAt(i))) * 0x100000001b3n);
+        }
+        return hash;
+      }
+
+      function patch_rom(state_text) {
+        let state = JSON.parse(state_text);
+        let rom = state.asic_rom_flash;
+        if (typeof rom !== "string") throw new Error("Missing flash image");
+
+        //hash the ASCII flash image, including the RLE_NUMERIC prefix
+        let known_hash = 0x748ef23eecc61370n;
+        if (fnv1a_64(rom) !== known_hash) throw new Error("Unrecognized flash image");
+
+        //patch literal bytes in the base64-decoded RLE stream without changing its run counts
+        let flash = atob(rom.slice("RLE_NUMERIC".length));
+        let patches = [
+          [0x80a80, "\xaf\x00"], //ROM 0x854ed: remove the menu strike-through
+          [0x812d9, "\x00\x00"], //ROM 0x85d29: allow the Numeric Solver menu key
+          [0x812dd, "\x00\x00"], //ROM 0x85d2d: allow the alternate key code
+          [0x81322, "\x18"],     //ROM 0x85d72: allow the Numeric Solver token
+        ];
+        for (let [offset, bytes] of patches) {
+          flash = flash.slice(0, offset) + bytes + flash.slice(offset + bytes.length);
+        }
+        state.asic_rom_flash = "RLE_NUMERIC" + btoa(flash);
+        return JSON.stringify(state);
+      }
+
+      async function load_rom() {
+        let default_url = h84statej.getAttribute("data-url");
+        let state_text = h84statej.textContent ? JSON.parse(h84statej.textContent) : null;
+        try {
+          if (!state_text) {
+            let response = await fetch(default_url);
+            if (!response.ok) throw new Error(`ROM download failed (${response.status})`);
+            state_text = await response.text();
+          }
+          state_text = patch_rom(state_text);
+        } catch (error) {
+          console.warn("Numeric Solver patch skipped:", error.message);
+        }
+        return state_text ? URL.createObjectURL(new Blob([state_text])) : default_url;
+      }
+
       function open_popup() {
         let width = window.getComputedStyle(calc_div)["width"].replace("px", "");
         let height = window.getComputedStyle(calc_div)["height"].replace("px", "");
@@ -79,15 +127,14 @@
         window.open(new_url.href, null, `height=${height}, width=${width}`);
       }
 
-      function main() {
+      async function main() {
         if (location.hash === "#popup" || location.protocol == "file:"){
           main_div.style.display = "none";
         }
 
-        let default_rom = h84statej.getAttribute("data-url");
         let default_faceplate = ti84faceplate.getAttribute("data-url");
 
-        let rom_url = create_blob(h84statej.innerHTML) || default_rom;
+        let rom_url = await load_rom();
         let faceplate_url = create_blob(ti84faceplate.innerHTML) || default_faceplate;
         
         rom_url += "#.h84statej";
