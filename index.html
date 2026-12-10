@@ -45,6 +45,8 @@
     <div id="calculatorDiv"></div>
     <div id="main_div">
       <a id="popup_button" href="javascript: open_popup();">Open in a separate window</a>
+      <a id="solverfix_bookmarklet" hidden>Fix Numeric Solver</a>
+      <p id="solverfix_hint" hidden style="font-size: 11px; line-height: normal; margin: 0">MATH &rarr; Numeric Solver is disabled in this OS. To enable it, drag the link above to your bookmarks bar, click the bookmark once the calculator has loaded, press any calculator key, then reopen MATH.</p>
       <p style="font-size: 11px; line-height: normal">Copyright disclaimer: The files for the emulator itself are not hosted on this website. They are downloaded from <a href="https://mn.testnav.com/client/index.html#login?username=LGN265231722&password=L5E4J8P8" target="_blank">testnav.com</a>, where you can already use it for free.</p>
     </div>
 
@@ -79,6 +81,22 @@
         window.open(new_url.href, null, `height=${height}, width=${width}`);
       }
 
+      //turn solverfix_console.js into a bookmarklet that re-enables the numeric solver
+      async function setup_solverfix() {
+        let link = from_id("solverfix_bookmarklet");
+        let hint = from_id("solverfix_hint");
+        if (!link) return;
+        try {
+          let response = await fetch("solverfix_console.js");
+          if (!response.ok) return;
+          let code = await response.text();
+          link.href = "javascript:" + encodeURIComponent(code);
+          link.hidden = false;
+          if (hint) hint.hidden = false;
+        }
+        catch (e) {}
+      }
+
       function main() {
         if (location.hash === "#popup" || location.protocol == "file:"){
           main_div.style.display = "none";
@@ -93,6 +111,7 @@
         rom_url += "#.h84statej";
         faceplate_url += "#.svg";
         let ti84 = new TI84PCE({ROMLocation: rom_url, FaceplateLocation: faceplate_url});
+        setup_solverfix();
       }
 
       main();

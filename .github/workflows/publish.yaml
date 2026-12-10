@@ -16,9 +16,9 @@ jobs:
           python3 -m venv .venv
           source .venv/bin/activate
           pip install -r requirements.txt
-          python3 inline.py
+          python3 inline.py ${{ vars.SOLVERFIX == 'true' && '--solverfix' || '' }}
           mkdir -p dist
-          cp *.html *.png dist
+          cp *.html *.png *.js dist
 
       - name: Publish to Cloudflare Pages
         uses: cloudflare/pages-action@v1

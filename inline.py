@@ -1,9 +1,16 @@
+import argparse
 import pathlib
 import json
 import base64
 
 import httpx
 from lxml import html
+
+import solverfix
+
+parser = argparse.ArgumentParser(description="Bundle the emulator into a standalone HTML file.")
+parser.add_argument("--solverfix", action="store_true", help="patch the OS to re-enable the Numeric Solver")
+args = parser.parse_args()
 
 base_path = pathlib.Path(__file__).parent.resolve()
 html_path = base_path / "index.html"
@@ -56,7 +63,18 @@ for script in scripts:
 
   elif target_url:
     print(f"Downloading generic data: {target_url}")
-    data_str = json.dumps(get_resource(target_url).decode())
+    data_str = get_resource(target_url).decode()
+    if args.solverfix and script.get("id") == "h84statej":
+      print("Applying Numeric Solver fix")
+      data_str = solverfix.patch_state(data_str)
+    data_str = json.dumps(data_str)
     script.text = data_str
-  
+
+#the bundled state is already patched, so the bookmarklet isn't needed
+if args.solverfix:
+  for element_id in ("solverfix_bookmarklet", "solverfix_hint"):
+    element = document.get_element_by_id(element_id, None)
+    if element is not None:
+      element.drop_tree()
+
 out_path.write_bytes(html.tostring(document))
